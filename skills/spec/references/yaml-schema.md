@@ -1,23 +1,25 @@
-# FlowSpec Main YAML Schema
+# FlowSpec YAML Schema Reference
 
 ## Version
 
-Current schema version: `1.0.0`
+Current schema version: `1.2.0`
 
 ## Top-Level Structure
 
 ```yaml
-version: "1.0.0"
+version: "1.2.0"
 metadata:
   projectName: string        # Name of the project
   exportedAt: string         # ISO 8601 timestamp
-  nodeCount: number          # Total DataPoints + Components + Transforms
+  nodeCount: number          # Total DataPoints + Components + Transforms + Tables
   edgeCount: number          # Total edges in dataFlow
 
 dataPoints: DataPoint[]      # All data elements
 components: Component[]      # All UI components/pages
 transforms: Transform[]      # All business logic nodes
+tables: Table[]              # Data persistence sources (v1.2.0+)
 dataFlow: Edge[]             # All connections between nodes
+screens: Screen[]            # Annotated wireframe screens with regions (v1.1.0+)
 ```
 
 ---
@@ -135,6 +137,36 @@ Business logic that processes data.
 
 ---
 
+## Table (v1.2.0+)
+
+A data persistence source — database table, API endpoint, or file.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | `string` | Yes | Unique ID. Convention: `tbl-{name}` |
+| `label` | `string` | Yes | Human-readable name |
+| `sourceType` | `TableSourceType` | Yes | One of: `database`, `api`, `file`, `manual` |
+| `columns` | `Column[]` | Yes | Column definitions (can be empty) |
+| `endpoint` | `string` | No | API endpoint or connection string |
+
+### Column
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `name` | `string` | Column name |
+| `type` | `DataType` | One of: `string`, `number`, `boolean`, `object`, `array` |
+
+### TableSourceType Values
+
+| Type | Use For |
+|------|---------|
+| `database` | SQL/NoSQL database tables |
+| `api` | External REST/GraphQL API endpoints |
+| `file` | CSV, JSON, or other file-based data sources |
+| `manual` | Manually maintained data (spreadsheets, config) |
+
+---
+
 ## DataFlow Edge
 
 A connection between two nodes.
@@ -143,7 +175,7 @@ A connection between two nodes.
 |-------|------|----------|-------------|
 | `from` | `string` | Yes | Source node ID (any node type) |
 | `to` | `string` | Yes | Target node ID (any node type) |
-| `edgeType` | `EdgeType` | Yes | One of: `flows-to`, `derives-from`, `transforms`, `validates` |
+| `edgeType` | `EdgeType` | Yes | One of: `flows-to`, `derives-from`, `transforms`, `validates`, `contains` |
 | `label` | `string` | No | Describes the connection |
 
 ### EdgeType Values
@@ -154,6 +186,7 @@ A connection between two nodes.
 | `derives-from` | Target is computed from source | Transform -> inferred DataPoint |
 | `transforms` | Data passes through a transform | DataPoint -> Transform |
 | `validates` | Transform validates target data | validation Transform -> DataPoint |
+| `contains` | Table contains a DataPoint | Table -> DataPoint |
 
 ### Connection Rules
 
@@ -165,84 +198,163 @@ A connection between two nodes.
 | Transform -> DataPoint | Yes | Computed outputs |
 | Transform -> Component | Yes | Direct to display |
 | Component -> DataPoint | Yes | Only if target is `captured` |
+| Table -> DataPoint | Yes | `contains` edge type |
 | Self-connection | No | |
 | Duplicate connection | No | Same source + target |
 
 ---
 
-## Minimal Example
+## Screen (v1.1.0+)
+
+An annotated wireframe or screenshot with regions mapping UI areas to data elements.
 
 ```yaml
-version: "1.0.0"
+screens:
+  - id: string                    # Unique screen ID
+    name: string                  # Human-readable screen name
+    imageFilename: string         # Optional: attached image filename
+    regions:
+      - id: string               # Unique region ID
+        label: string            # Optional: region label (e.g. "Login Form")
+        position:
+          x: number              # Top-left X as percentage (0-100)
+          y: number              # Top-left Y as percentage (0-100)
+        size:
+          width: number          # Width as percentage (0-100)
+          height: number         # Height as percentage (0-100)
+        elements:
+          - nodeId: string       # Reference to a DataPoint/Component/Transform ID
+            nodeLabel: string    # Label of the referenced node
+            nodeType: string     # datapoint | component | transform | table
+        componentNodeId: string  # Optional: promoted Component node ID
+```
+
+### Notes
+
+- Screens are optional — exports without screens are still valid
+- Regions use percentage-based coordinates (0-100) relative to the screen image
+- Elements reference node IDs from the dataPoints/components/transforms/tables sections
+- A node can appear in multiple regions across multiple screens
+- `componentNodeId` links a region to a Component node on the canvas (optional)
+
+---
+
+## Complete Example
+
+```yaml
+version: "1.2.0"
 metadata:
-  projectName: Task Manager
-  exportedAt: "2026-01-15T10:00:00.000Z"
-  nodeCount: 5
-  edgeCount: 4
+  projectName: Example App
+  exportedAt: "2026-02-08T12:00:00.000Z"
+  nodeCount: 7
+  edgeCount: 6
 
 dataPoints:
-  - id: dp-task-title
-    label: Task Title
+  - id: dp-user-email
+    label: User Email
     type: string
     source: captured
-    sourceDefinition: User enters task title in creation form
+    sourceDefinition: User enters email in registration form
     constraints:
       - required
+      - email format
     locations:
-      - component: comp-task-form
+      - component: comp-register
         role: input
-      - component: comp-task-list
+      - component: comp-profile
         role: output
 
-  - id: dp-task-count
-    label: Task Count
+  - id: dp-account-age
+    label: Account Age
     type: number
     source: inferred
-    sourceDefinition: Count of all tasks in the system
+    sourceDefinition: Days since registration date
     constraints:
       - min 0
     locations:
-      - component: comp-task-list
+      - component: comp-profile
         role: output
 
 components:
-  - id: comp-task-form
-    label: Create Task
+  - id: comp-register
+    label: Registration Form
     displays: []
     captures:
-      - dp-task-title
+      - dp-user-email
 
-  - id: comp-task-list
-    label: Task List
+  - id: comp-profile
+    label: User Profile
     displays:
-      - dp-task-title
-      - dp-task-count
+      - dp-user-email
+      - dp-account-age
     captures: []
 
 transforms:
-  - id: tx-count-tasks
+  - id: tx-calc-account-age
     type: formula
-    description: Counts total tasks
+    description: Calculates days since user registered
     inputs:
-      - dp-task-title
+      - dp-user-email
     outputs:
-      - dp-task-count
+      - dp-account-age
     logic:
       type: formula
-      content: "task_count = COUNT(tasks)"
+      content: "account_age = (today - registration_date).days"
+
+tables:
+  - id: tbl-users
+    label: Users Table
+    sourceType: database
+    columns:
+      - name: email
+        type: string
+      - name: created_at
+        type: string
+      - name: name
+        type: string
+    endpoint: ""
 
 dataFlow:
-  - from: comp-task-form
-    to: dp-task-title
+  - from: comp-register
+    to: dp-user-email
     edgeType: flows-to
     label: form submit
-  - from: dp-task-title
-    to: tx-count-tasks
+  - from: dp-user-email
+    to: tx-calc-account-age
     edgeType: transforms
-  - from: tx-count-tasks
-    to: dp-task-count
+  - from: tx-calc-account-age
+    to: dp-account-age
     edgeType: derives-from
-  - from: dp-task-count
-    to: comp-task-list
+  - from: dp-account-age
+    to: comp-profile
     edgeType: flows-to
+  - from: tbl-users
+    to: dp-user-email
+    edgeType: contains
+    label: users.email column
+  - from: dp-user-email
+    to: comp-profile
+    edgeType: flows-to
+    label: display in header
+
+screens:
+  - id: screen-profile
+    name: Profile Page
+    imageFilename: profile-wireframe.png
+    regions:
+      - id: region-header
+        label: User Header
+        position:
+          x: 5
+          y: 2
+        size:
+          width: 90
+          height: 15
+        elements:
+          - nodeId: dp-user-email
+            nodeLabel: User Email
+            nodeType: datapoint
+          - nodeId: dp-account-age
+            nodeLabel: Account Age
+            nodeType: datapoint
 ```
