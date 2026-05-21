@@ -1,0 +1,19 @@
+{
+  "name": "flowspec",
+  "version": "3.2.0",
+  "author": {
+    "name": "James King"
+  },
+  "description": "FlowSpec data architecture toolkit — create specs from wireframes or codebases (architect skills), then build features from those specs (spec/wireframe skills).",
+  "keywords": [
+    "flowspec",
+    "data-architecture",
+    "spec-driven",
+    "wireframe",
+    "json",
+    "types",
+    "mcp",
+    "chrome",
+    "canvas"
+  ]
+}
